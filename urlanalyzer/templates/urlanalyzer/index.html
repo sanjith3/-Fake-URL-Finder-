@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+{% load static %}
+<html>
+<head>
+    <title>URL Analyzer - Detect Fake URLs</title>
+    <link rel="icon" href="{% static 'urlanalyzer/favicon.ico' %}" type="image/x-icon">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .container {
+            margin-top: 30px;
+        }
+        #url-input {
+            width: 100%;
+            padding: 10px;
+            font-size: 16px;
+            margin-bottom: 10px;
+        }
+        #analyze-btn {
+            padding: 10px 20px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        #analyze-btn:hover {
+            background: #45a049;
+        }
+        #results {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        .safe {
+            background-color: #dff0d8;
+            color: #3c763d;
+            border: 1px solid #d6e9c6;
+        }
+        .warning {
+            background-color: #fcf8e3;
+            color: #8a6d3b;
+            border: 1px solid #faebcc;
+        }
+        .danger {
+            background-color: #f2dede;
+            color: #a94442;
+            border: 1px solid #ebccd1;
+        }
+        .warning-item {
+            margin: 5px 0;
+            padding: 5px;
+        }
+        .loading {
+            display: none;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>URL Analyzer</h1>
+    <p>Check if a URL might be fake or malicious</p>
+
+    <div class="container">
+        <form id="url-form">
+            {% csrf_token %}
+            <input type="text" id="url-input" placeholder="Enter URL to analyze (e.g., https://example.com)" required>
+            <button type="submit" id="analyze-btn">Analyze URL</button>
+        </form>
+        <div id="loading" class="loading">Analyzing URL, please wait...</div>
+
+        <div id="results" style="display: none;"></div>
+    </div>
+
+    <script>
+        document.getElementById('url-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const url = document.getElementById('url-input').value.trim();
+            const resultsDiv = document.getElementById('results');
+            const loadingDiv = document.getElementById('loading');
+
+            if (!url) {
+                resultsDiv.style.display = 'block';
+                resultsDiv.className = 'danger';
+                resultsDiv.innerHTML = '<strong>Error:</strong> Please enter a URL';
+                return;
+            }
+
+            // Show loading indicator
+            loadingDiv.style.display = 'block';
+            resultsDiv.style.display = 'none';
+
+            fetch('/analyze/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+                },
+                body: `url=${encodeURIComponent(url)}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                loadingDiv.style.display = 'none';
+                resultsDiv.style.display = 'block';
+
+                if (data.error) {
+                    resultsDiv.className = 'danger';
+                    resultsDiv.innerHTML = `<strong>Error:</strong> ${data.error}`;
+                    return;
+                }
+
+                if (data.is_malicious) {
+                    resultsDiv.className = 'danger';
+                    resultsDiv.innerHTML = '<h3>⚠️ Warning: This URL appears suspicious</h3>';
+                } else {
+                    resultsDiv.className = 'safe';
+                    resultsDiv.innerHTML = '<h3>✅ This URL appears safe</h3>';
+                }
+
+                if (data.warnings && data.warnings.length) {
+                    resultsDiv.innerHTML += '<h4>Potential issues:</h4><div id="warnings"></div>';
+                    const warningsDiv = document.getElementById('warnings');
+                    data.warnings.forEach(warning => {
+                        warningsDiv.innerHTML += `<div class="warning-item">• ${warning}</div>`;
+                    });
+                }
+
+                if (data.analysis) {
+                    resultsDiv.innerHTML += '<h4>Analysis details:</h4><pre>' +
+                        JSON.stringify(data.analysis, null, 2) + '</pre>';
+                }
+            })
+            .catch(error => {
+                loadingDiv.style.display = 'none';
+                resultsDiv.style.display = 'block';
+                resultsDiv.className = 'danger';
+                resultsDiv.innerHTML = 'An error occurred while analyzing the URL: ' + error.message;
+                console.error('Error:', error);
+            });
+        });
+    </script>
+</body>
+</html>
